@@ -1,3 +1,4 @@
 .env
 last_sent.txt
 cron_log.txt
+__pycache__/

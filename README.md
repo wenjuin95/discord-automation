@@ -1,13 +1,13 @@
 # Discord Automation
 
-An automation script that sends scheduled daily greetings, live weather, Air Quality Index (AQI) reports, and AI-powered lifestyle advice to a Discord channel via webhook.
+An automation script that sends scheduled daily greetings, live weather, Air Pollutant Index (API) reports, and AI-powered lifestyle advice to a Discord channel via webhook.
 
 ---
 
 ## Features
 
 - 📅 **Scheduled Greetings:** Automatically posts time-based messages (Morning, Afternoon, Evening, Night).
-- 🌡️ **Live Weather & AQI:** Fetches real-time temperature, humidity, weather conditions, and US AQI levels for **Subang Jaya, Malaysia** via Open-Meteo.
+- 🌡️ **Live Weather & API:** Fetches real-time temperature, humidity, weather conditions for **Subang Jaya, Malaysia** via Open-Metro and MY API levels for **Subang Jaya, Malaysia** via APIMS.
 - 💡 **Gemini AI Advisor:** Uses Google Gemini to generate context-aware, practical advice based on live weather and air quality conditions.
 - ⏰ **Localized Time:** Accurately pinned to Malaysia Time (Asia/Kuala_Lumpur, UTC+8).
 - 🔒 **Deduplication Guard:** Prevents duplicate postings within the same time window using a local state file (`last_sent.txt`).
@@ -27,7 +27,7 @@ script.py
 ├── Identifies if it's within a greeting window
 ├── Reads last_sent.txt (exits early if already sent)
 │
-├── Fetches Weather & AQI from Open-Meteo APIs
+├── Fetches Weather from Open-Meteo APIs and web scraping API from APIMS
 ├── Sends environmental data to Gemini
 ├── Receives concise AI advisory message
 │
@@ -132,6 +132,6 @@ crontab -l
 
 - Weather & Forecast: Open-Meteo Weather Forecast API (Subang Jaya: 3.0438, 101.5806). Free, no authentication required.
 
-- Air Quality: Open-Meteo Air Quality API providing real-time US AQI calculations.
+- Air Quality: APIMS providing real-time MY API calculations.
 
 - Intelligence: Google Gemini API using gemini-3.5-flash for fast, lightweight contextual text generation.

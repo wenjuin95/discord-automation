@@ -4,6 +4,7 @@ from datetime import datetime
 import pytz
 import requests
 from google import genai
+from APIMS import get_aqi
 
 load_dotenv()
 
@@ -45,16 +46,16 @@ def get_weather_icon(code):
 greeting = None
 tag = None
 
-if 8 <= now.hour < 9:
+if 8 <= now.hour < 10:
     greeting = "🌅 **Good Morning!**"
     tag = "morning"
-elif 12 <= now.hour < 13:
+elif 12 <= now.hour < 15:
     greeting = "🌤️ **Good Afternoon!**"
     tag = "afternoon"
-elif 17 <= now.hour < 18:
+elif 17 <= now.hour < 19:
     greeting = "🌆 **Good Evening!**"
     tag = "evening"
-elif 21 <= now.hour < 22:
+elif 21 <= now.hour < 23:
     greeting = "🌃 **Good Night!**"
     tag = "night"
 
@@ -68,22 +69,21 @@ if greeting:
     if os.path.exists(state_file):
         with open(state_file) as f:
             if f.read().strip() == current_state:
-                print(f"Message for {tag} already sent today.")
+                print()
+                print(f"Message for `{current_state}` already sent today.")
                 exit()
 
     # ---------- 2. FETCH WEATHER & AQI ----------
     try:
         w_res = requests.get(f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FKuala_Lumpur").json()
-        a_res = requests.get(f"https://air-quality-api.open-meteo.com/v1/air-quality?latitude={LAT}&longitude={LON}&current=us_aqi&timezone=Asia%2FKuala_Lumpur").json()
 
         cur_w = w_res.get("current", {})
         temp = round(cur_w.get("temperature_2m", 0))
         wx_code = cur_w.get("weather_code", -1)
         wx_text = WX.get(wx_code, "Unknown")
 
-        cur_a = a_res.get("current", {})
-        aqi_val = round(cur_a.get("us_aqi", 0))
-        aqi_label = get_aqi_label(aqi_val)
+        aqi_val = get_aqi()
+        aqi_label = get_aqi_label(aqi_val) if aqi_val is not None else "Unknown"
     except Exception as e:
         print(f"Error fetching data: {e}")
         temp, wx_code, wx_text, aqi_val, aqi_label = 0, -1, "Error", 0, "Unknown"
@@ -97,7 +97,7 @@ if greeting:
                 f"You are MAKAN, a friendly Discord bot for a community in Subang Jaya. "
                 f"It is currently the {tag}. "
                 f"The weather is {temp}°C, with {wx_text}. "
-                f"The Air Quality Index is {aqi_val} ({aqi_label}). "
+                f"The Air Pollutant Index is {aqi_val} ({aqi_label}). "
                 f"Write 1-2 short, punchy sentences of friendly advice for the users based on these specific conditions. "
                 f"Do not include greetings like 'Good morning'. Use an appropriate emoji."
             )
@@ -121,7 +121,7 @@ if greeting:
 
 {icon}  **Subang Jaya Weather**
 🌡️  Temp: {temp}°C
-🌬️  AQI: {aqi_val} ({aqi_label})
+🌬️  API: {aqi_val} ({aqi_label})
 {advice}
 Have a great day everyone 🚀
 """
@@ -144,4 +144,4 @@ Have a great day everyone 🚀
         print("DISCORD_WEBHOOK environment variable not set. Message not sent.")
 
 else:
-    print(f"{now.strftime("%Y-%m-%d %H:%M:%S")} -> Not the correct time. Exiting script.")
+    print(f"{now.strftime('%Y-%m-%d %H:%M:%S')} -> Not the correct time. Exiting script.")
