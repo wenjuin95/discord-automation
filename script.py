@@ -15,32 +15,59 @@ WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
 # ---------- CONSTANTS & MAPPINGS ----------
-LAT, LON = 3.0438, 101.5806 # Subang Jaya
+LAT, LON = 3.0438, 101.5806  # Subang Jaya
 
 WX = {
-    0: "Clear", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
-    45: "Fog", 48: "Fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle",
-    61: "Light rain", 63: "Rain", 65: "Heavy rain", 80: "Showers",
-    81: "Showers", 82: "Violent showers", 95: "Thunderstorm",
-    96: "Thunderstorm", 99: "Thunderstorm"
+    0: "Clear",
+    1: "Mainly clear",
+    2: "Partly cloudy",
+    3: "Overcast",
+    45: "Fog",
+    48: "Fog",
+    51: "Light drizzle",
+    53: "Drizzle",
+    55: "Heavy drizzle",
+    61: "Light rain",
+    63: "Rain",
+    65: "Heavy rain",
+    80: "Showers",
+    81: "Showers",
+    82: "Violent showers",
+    95: "Thunderstorm",
+    96: "Thunderstorm",
+    99: "Thunderstorm",
 }
 
+
 def get_aqi_label(v):
-    if v <= 50: return "🟢 Good"
-    if v <= 100: return "🟡 Moderate"
-    if v <= 150: return "🟠 Unhealthy for sensitive groups"
-    if v <= 200: return "🔴 Unhealthy"
-    if v <= 300: return "🟣 Very unhealthy"
+    if v <= 50:
+        return "🟢 Good"
+    if v <= 100:
+        return "🟡 Moderate"
+    if v <= 150:
+        return "🟠 Unhealthy for sensitive groups"
+    if v <= 200:
+        return "🔴 Unhealthy"
+    if v <= 300:
+        return "🟣 Very unhealthy"
     return "⚫ Hazardous"
+
 
 def get_weather_icon(code):
     match code:
-        case 0 | 1: return "☀️"
-        case 2 | 3: return "☁️"
-        case 45 | 48: return "🌫️"
-        case 51 | 53 | 55 | 61 | 63 | 65 | 80 | 81 | 82: return "🌧️"
-        case 95 | 96 | 99: return "⛈️"
-        case _: return "🌡️"
+        case 0 | 1:
+            return "☀️"
+        case 2 | 3:
+            return "☁️"
+        case 45 | 48:
+            return "🌫️"
+        case 51 | 53 | 55 | 61 | 63 | 65 | 80 | 81 | 82:
+            return "🌧️"
+        case 95 | 96 | 99:
+            return "⛈️"
+        case _:
+            return "🌡️"
+
 
 # ---------- 1. DETERMINE TIME & GREETING ----------
 greeting = None
@@ -75,7 +102,9 @@ if greeting:
 
     # ---------- 2. FETCH WEATHER & AQI ----------
     try:
-        w_res = requests.get(f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FKuala_Lumpur").json()
+        w_res = requests.get(
+            f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}&current=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FKuala_Lumpur"
+        ).json()
 
         cur_w = w_res.get("current", {})
         temp = round(cur_w.get("temperature_2m", 0))
@@ -92,7 +121,7 @@ if greeting:
     advice = ""
     if GEMINI_API_KEY:
         try:
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = genai.Client(api_key=GEMINI_API_KEY, temperature=0)
             prompt = (
                 f"You are MAKAN, a friendly Discord bot for a community in Subang Jaya. "
                 f"It is currently the {tag}. "
@@ -102,8 +131,7 @@ if greeting:
                 f"Do not include greetings like 'Good morning'. Use an appropriate emoji."
             )
             response = client.models.generate_content(
-                model='gemini-3.5-flash-lite',
-                contents=prompt
+                model="gemini-3.5-flash-lite", contents=prompt
             )
             advice = f"\n💡 **Maka.vis Advice:** {response.text.strip()}\n"
         except Exception as e:
@@ -129,7 +157,9 @@ Have a great day everyone 🚀
     print(message)
 
     if WEBHOOK_URL:
-        response = requests.post(WEBHOOK_URL, json={"username": "MAKAN", "content": message})
+        response = requests.post(
+            WEBHOOK_URL, json={"username": "MAKAN", "content": message}
+        )
 
         if response.status_code in (200, 204):
             print("Webhook sent successfully.")
@@ -138,10 +168,14 @@ Have a great day everyone 🚀
             with open(state_file, "w") as f:
                 f.write(current_state)
         else:
-            print(f"❌ Failed to send webhook. Discord returned Status Code: {response.status_code}")
+            print(
+                f"❌ Failed to send webhook. Discord returned Status Code: {response.status_code}"
+            )
             print(f"Discord Error Message: {response.text}")
     else:
         print("DISCORD_WEBHOOK environment variable not set. Message not sent.")
 
 else:
-    print(f"{now.strftime('%Y-%m-%d %H:%M:%S')} -> Not the correct time. Exiting script.")
+    print(
+        f"{now.strftime('%Y-%m-%d %H:%M:%S')} -> Not the correct time. Exiting script."
+    )
