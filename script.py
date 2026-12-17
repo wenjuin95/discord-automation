@@ -16,29 +16,35 @@ now = datetime.now(tz)
 
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GOOGLE_WEATHER_API_KEY = os.environ.get("GOOGLE_WEATHER_API_KEY", "")
 
 # ---------- CONSTANTS & MAPPINGS ----------
 LAT, LON = 3.0438, 101.5806  # Subang Jaya
 
-WX = {
-    0: "Clear",
-    1: "Mainly clear",
-    2: "Partly cloudy",
-    3: "Overcast",
-    45: "Fog",
-    48: "Fog",
-    51: "Light drizzle",
-    53: "Drizzle",
-    55: "Heavy drizzle",
-    61: "Light rain",
-    63: "Rain",
-    65: "Heavy rain",
-    80: "Showers",
-    81: "Showers",
-    82: "Violent showers",
-    95: "Thunderstorm",
-    96: "Thunderstorm",
-    99: "Thunderstorm",
+WEATHER_TYPE_ICONS = {
+    "CLEAR": "☀️",
+    "MOSTLY_CLEAR": "☀️",
+    "PARTLY_CLOUDY": "⛅",
+    "MOSTLY_CLOUDY": "☁️",
+    "CLOUDY": "☁️",
+    "FOG": "🌫️",
+    "LIGHT_DRIZZLE": "🌦️",
+    "DRIZZLE": "🌦️",
+    "HEAVY_DRIZZLE": "🌧️",
+    "LIGHT_RAIN": "🌦️",
+    "LIGHT_TO_MODERATE_RAIN": "🌧️",
+    "RAIN": "🌧️",
+    "MODERATE_TO_HEAVY_RAIN": "🌧️",
+    "HEAVY_RAIN": "🌧️",
+    "RAIN_PERIODICALLY_HEAVY": "🌧️",
+    "SCATTERED_SHOWERS": "🌦️",
+    "RAIN_SHOWERS": "🌧️",
+    "HEAVY_RAIN_SHOWERS": "🌧️",
+    "THUNDERSTORM": "⛈️",
+    "THUNDERSHOWER": "⛈️",
+    "LIGHT_THUNDERSTORM_RAIN": "⛈️",
+    "SCATTERED_THUNDERSTORMS": "⛈️",
+    "HEAVY_THUNDERSTORM": "⛈️",
 }
 
 
@@ -56,26 +62,14 @@ def get_aqi_label(v):
     return "⚫ Hazardous"
 
 
-def get_weather_icon(code):
-    match code:
-        case 0 | 1:
-            return "☀️"
-        case 2 | 3:
-            return "☁️"
-        case 45 | 48:
-            return "🌫️"
-        case 51 | 53 | 55 | 61 | 63 | 65 | 80 | 81 | 82:
-            return "🌧️"
-        case 95 | 96 | 99:
-            return "⛈️"
-        case _:
-            return "🌡️"
+def get_weather_icon(wx_type: str) -> str:
+    return WEATHER_TYPE_ICONS.get(wx_type, "🌡️")
 
 
 def get_time_period(hour):
     if hour < 12:
-        return "🌅 **Morning**", "morning"
-    return "🌤️ **Noon**", "noon"
+        return "🌅 Morning", "morning"
+    return "🌤️ Noon", "noon"
 
 
 # ---------- 1. CHECK IF ALREADY SENT TODAY ----------
@@ -92,37 +86,60 @@ period_label, tag = get_time_period(now.hour)
 
 # ---------- 2. FETCH WEATHER & AQI ----------
 hourly_weather = []
+current_icon_url = None
 try:
-    w_res = requests.get(
-        f"https://api.open-meteo.com/v1/forecast"
-        f"?latitude={LAT}&longitude={LON}"
-        f"&current=temperature_2m,relative_humidity_2m,weather_code"
-        f"&hourly=temperature_2m,weather_code"
-        f"&forecast_days=1"
-        f"&timezone=Asia%2FKuala_Lumpur",
+    params = {
+        "key": GOOGLE_WEATHER_API_KEY,
+        "location.latitude": LAT,
+        "location.longitude": LON,
+        "unitsSystem": "METRIC",
+        "languageCode": "en",
+    }
+
+    cur_w = requests.get(
+        "https://weather.googleapis.com/v1/currentConditions:lookup",
+        params=params,
         timeout=15,
     ).json()
 
-    cur_w = w_res.get("current", {})
-    temp = round(cur_w.get("temperature_2m", 0))
-    wx_code = cur_w.get("weather_code", -1)
-    wx_text = WX.get(wx_code, "Unknown")
+    temp = round(cur_w.get("temperature", {}).get("degrees", 0))
+    cur_cond = cur_w.get("weatherCondition", {})
+    wx_type = cur_cond.get("type", "")
+    wx_text = cur_cond.get("description", {}).get("text") or wx_type or "Unknown"
 
-    hourly_data = w_res.get("hourly", {})
-    times = hourly_data.get("time", [])
-    temps = hourly_data.get("temperature_2m", [])
-    codes = hourly_data.get("weather_code", [])
+    icon_base = cur_cond.get("iconBaseUri", "")
+    if icon_base:
+        current_icon_url = f"{icon_base}_dark.png"
 
-    for t_str, h_temp, h_code in zip(times, temps, codes):
-        hour_label = datetime.fromisoformat(t_str).strftime("%H:%M")
-        rounded_temp = round(h_temp) if h_temp is not None else 0
-        desc = WX.get(h_code, "Unknown")
-        icon = get_weather_icon(h_code)
+    h_res = requests.get(
+        "https://weather.googleapis.com/v1/forecast/hours:lookup",
+        params={**params, "hours": 24, "pageSize": 24},
+        timeout=15,
+    ).json()
+
+    for item in h_res.get("forecastHours", []):
+        dt_info = item.get("displayDateTime", {})
+        if (
+            dt_info.get("year") != now.year
+            or dt_info.get("month") != now.month
+            or dt_info.get("day") != now.day
+        ):
+            continue
+
+        hour_val = dt_info.get("hours", 0)
+        hour_label = f"{hour_val:02d}:00"
+
+        h_temp = round(item.get("temperature", {}).get("degrees", 0))
+        h_cond = item.get("weatherCondition", {})
+        h_type = h_cond.get("type", "")
+        desc = h_cond.get("description", {}).get("text") or h_type or "Unknown"
+        icon = get_weather_icon(h_type)
+
         hourly_weather.append(
             {
                 "time": hour_label,
-                "temp": rounded_temp,
-                "code": h_code,
+                "temp": h_temp,
+                "type": h_type,
                 "weather": desc,
                 "icon": icon,
             }
@@ -132,7 +149,7 @@ try:
     aqi_label = get_aqi_label(aqi_val) if aqi_val is not None else "Unknown"
 except Exception as e:
     print(f"Error fetching data: {e}")
-    temp, wx_code, wx_text, aqi_val, aqi_label = 0, -1, "Error", 0, "Unknown"
+    temp, wx_type, wx_text, aqi_val, aqi_label = 0, "", "Error", 0, "Unknown"
 
 hourly_summary = ", ".join(
     f"{item['time']} {item['temp']}°C ({item['weather']})"
@@ -171,19 +188,22 @@ if GEMINI_API_KEY:
 # ---------- 4. BUILD & SEND MESSAGE ----------
 day = now.strftime("%A")
 date = now.strftime("%d %B %Y")
-time_str = now.strftime("%H:%M")
-icon = get_weather_icon(wx_code)
+icon = get_weather_icon(wx_type)
 
 message = f"""{period_label}
 📅 {day}, {date}
 
 **Subang Jaya Weather**
+{icon} **Now:** {temp}°C — {wx_text}
 
 📋 **Hourly Forecast**
-{hourly_lines}
+{hourly_lines or 'No remaining hourly data for today.'}
 
 -# *Weather info is for reference only and may vary locally.*
 {advice}
+
+✨ **Check out my weather app:** [AI Weather Forecast](<https://ai-weather-forecast.pages.dev/>)
+
 Have a great day everyone 🚀
 """
 
